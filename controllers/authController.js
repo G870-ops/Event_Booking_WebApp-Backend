@@ -12,8 +12,11 @@ const generateToken = (id, role) => {
 exports.registerUser = async (req, res) => {
     const { name, email, mobile, password } = req.body;
 
-    if (!email && !mobile) {
-        return res.status(400).send({ error: 'Either Email ID or Mobile Number is required' });
+    if ((!email && !mobile) || typeof name !== 'string' || typeof password !== 'string' || password.length < 6) {
+        return res.status(400).send({ error: 'Valid name, email/mobile, and password (min 6 chars) are required' });
+    }
+    if ((email && typeof email !== 'string') || (mobile && typeof mobile !== 'string')) {
+        return res.status(400).send({ error: 'Invalid email or mobile format' });
     }
 
     try {
@@ -29,8 +32,9 @@ exports.registerUser = async (req, res) => {
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
         
-        const role = req.body.role || 'user';
-        const user = await User.create({ name, email, mobile, password: hashedPassword, role, isVerified: false });
+        // Security: Always assign 'user' role on public registration
+        const role = 'user';
+        const user = await User.create({ name: name.trim(), email, mobile, password: hashedPassword, role, isVerified: false });
 
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
         const primaryIdentifier = email || mobile;
@@ -62,6 +66,9 @@ exports.registerUser = async (req, res) => {
 //login user
 exports.loginUser = async (req, res) => {
     const { email, password } = req.body; // email could be email or mobile
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
+        return res.status(400).json({ error: 'Valid email/mobile and password are required' });
+    }
 
     try {
         let user = await User.findOne({ $or: [{ email }, { mobile: email }] });
@@ -110,6 +117,9 @@ exports.loginUser = async (req, res) => {
 //verify OTP
 exports.verifyOTP = async (req, res) => {
     const { email, otp } = req.body; // email acts as the primary identifier (email or mobile)
+    if (typeof email !== 'string' || typeof otp !== 'string' || !email.trim() || !otp.trim()) {
+        return res.status(400).json({ error: 'Valid email/mobile and OTP are required' });
+    }
     const otpRecord = await OTP.findOne({ email, otp, action: 'account_verification' });
 
     if (!otpRecord) {

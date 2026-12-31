@@ -20,7 +20,7 @@ router.post('/', protect, bookInvite);
 router.post('/send-otp', protect, sendBookingOTP);
 router.post('/:id/pay', protect, processBookingPayment);
 router.get('/my', protect, getMyBookings);
-router.put('/verify-gatepass', protect, checkInGatePass);
+router.put('/verify-gatepass', protect, admin, checkInGatePass);
 router.put('/:id/confirm', protect, admin, confirmBooking);
 router.delete('/:id', protect, cancelBooking);
 

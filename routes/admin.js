@@ -4,12 +4,18 @@ const { protect, admin } = require('../middleware/auth'); // Destructured middle
 const Booking = require('../models/Bookings');
 const AuditLog = require('../models/AuditLog');
 
-// Gate Scanner Check-In Verification
-router.post('/bookings/verify-qr', protect, async (req, res) => {
+const mongoose = require('mongoose');
+
+// Gate Scanner Check-In Verification (Admin only)
+router.post('/bookings/verify-qr', protect, admin, async (req, res) => {
     try {
         const { ticketId } = req.body;
+        if (!ticketId || !mongoose.Types.ObjectId.isValid(ticketId)) {
+            return res.status(400).json({ message: 'Invalid Ticket ID format' });
+        }
         const booking = await Booking.findById(ticketId).populate('userId inviteId eventId');
         if (!booking) return res.status(404).json({ message: 'Invalid Ticket ID' });
+        if (booking.status !== 'confirmed') return res.status(400).json({ message: 'Booking is not confirmed' });
         if (booking.checkedIn) return res.status(400).json({ message: 'Ticket Already Redeemed' });
 
         booking.checkedIn = true;

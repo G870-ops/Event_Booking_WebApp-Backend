@@ -34,6 +34,9 @@ exports.sendBookingOTP = async (req, res) => {
 exports.bookInvite = async (req, res) => {
     try {
         const { inviteId, amount, otp } = req.body;
+        if (typeof inviteId !== 'string' || typeof otp !== 'string' || !otp.trim()) {
+            return res.status(400).json({ error: 'Valid inviteId and OTP are required' });
+        }
         const identifier = req.user.email || req.user.mobile;
 
         const otpRecord = await OTP.findOne({ email: identifier, otp, action: 'invite_booking' });
@@ -270,61 +273,65 @@ exports.processBookingPayment = async (req, res) => {
             return res.status(404).json({ error: 'Associated event could not be found' });
         }
 
+        const payableAmount = Number(booking.amount ?? invite.ticketPrice ?? 0);
+        if (paymentMethod === 'free' && payableAmount > 0) {
+            return res.status(400).json({ error: 'Free checkout is only available for free events.' });
+        }
+
         // STRIPE CARD PAYMENT VALIDATION & PROCESSING
         if (paymentMethod === 'stripe') {
-            if (cardDetails) {
-                const { cardNumber, cardExpiry, cardCvv, cardName } = cardDetails;
-                const cleanNumber = (cardNumber || '').replace(/\s+/g, '');
+            if (!cardDetails) {
+                return res.status(400).json({
+                    error: 'Stripe Authorization Failed: Card details are required.'
+                });
+            }
+            const { cardNumber, cardExpiry, cardCvv, cardName } = cardDetails;
+            const cleanNumber = (cardNumber || '').replace(/\s+/g, '');
 
-                // 1. Validate card number
-                if (!cleanNumber || cleanNumber.length < 15 || cleanNumber.length > 16 || !/^\d+$/.test(cleanNumber)) {
-                    return res.status(400).json({ 
-                        error: 'Stripe Authorization Failed: Please enter a valid 16-digit card number.' 
-                    });
-                }
-
-                // 2. Validate expiration date format (MM/YY)
-                if (!cardExpiry || !cardExpiry.includes('/')) {
-                    return res.status(400).json({ 
-                        error: 'Stripe Authorization Failed: Invalid expiry date format. Use MM/YY.' 
-                    });
-                }
-                const parts = cardExpiry.split('/');
-                const expMonth = parseInt(parts[0].trim(), 10);
-                const expYear = parseInt(parts[1].trim(), 10);
-                if (isNaN(expMonth) || expMonth < 1 || expMonth > 12) {
-                    return res.status(400).json({ 
-                        error: 'Stripe Authorization Failed: Invalid expiration month (01-12).' 
-                    });
-                }
-                const now = new Date();
-                const currentTwoDigitYear = now.getFullYear() % 100;
-                const currentMonth = now.getMonth() + 1;
-                const fullExpYear = expYear < 100 ? expYear : expYear % 100;
-
-                if (fullExpYear < currentTwoDigitYear || (fullExpYear === currentTwoDigitYear && expMonth < currentMonth)) {
-                    return res.status(400).json({ 
-                        error: 'Stripe Authorization Failed: This card has expired. Please use an active card.' 
-                    });
-                }
-
-                // 3. Validate CVV (3-4 digits)
-                const cleanCvv = (cardCvv || '').toString().trim();
-                if (!cleanCvv || cleanCvv.length < 3 || cleanCvv.length > 4 || !/^\d+$/.test(cleanCvv)) {
-                    return res.status(400).json({ 
-                        error: 'Stripe Authorization Failed: Please enter a valid 3 or 4 digit CVV code.' 
-                    });
-                }
-
-                // 4. Validate cardholder name
-                if (!cardName || cardName.trim().length < 2) {
-                    return res.status(400).json({ 
-                        error: 'Stripe Authorization Failed: Please enter the cardholder name.' 
-                    });
-                }
-            } else if (!paymentReference || !paymentReference.startsWith('stripe_ch_')) {
+            // 1. Validate card number
+            if (!cleanNumber || cleanNumber.length < 15 || cleanNumber.length > 16 || !/^\d+$/.test(cleanNumber)) {
                 return res.status(400).json({ 
-                    error: 'Stripe Authorization Failed: Invalid card authorization token or missing credentials.' 
+                    error: 'Stripe Authorization Failed: Please enter a valid 16-digit card number.' 
+                });
+            }
+
+            // 2. Validate expiration date format (MM/YY)
+            if (!cardExpiry || !cardExpiry.includes('/')) {
+                return res.status(400).json({ 
+                    error: 'Stripe Authorization Failed: Invalid expiry date format. Use MM/YY.' 
+                });
+            }
+            const parts = cardExpiry.split('/');
+            const expMonth = parseInt(parts[0].trim(), 10);
+            const expYear = parseInt(parts[1].trim(), 10);
+            if (isNaN(expMonth) || expMonth < 1 || expMonth > 12) {
+                return res.status(400).json({ 
+                    error: 'Stripe Authorization Failed: Invalid expiration month (01-12).' 
+                });
+            }
+            const now = new Date();
+            const currentTwoDigitYear = now.getFullYear() % 100;
+            const currentMonth = now.getMonth() + 1;
+            const fullExpYear = expYear < 100 ? expYear : expYear % 100;
+
+            if (fullExpYear < currentTwoDigitYear || (fullExpYear === currentTwoDigitYear && expMonth < currentMonth)) {
+                return res.status(400).json({ 
+                    error: 'Stripe Authorization Failed: This card has expired. Please use an active card.' 
+                });
+            }
+
+            // 3. Validate CVV (3-4 digits)
+            const cleanCvv = (cardCvv || '').toString().trim();
+            if (!cleanCvv || cleanCvv.length < 3 || cleanCvv.length > 4 || !/^\d+$/.test(cleanCvv)) {
+                return res.status(400).json({ 
+                    error: 'Stripe Authorization Failed: Please enter a valid 3 or 4 digit CVV code.' 
+                });
+            }
+
+            // 4. Validate cardholder name
+            if (!cardName || cardName.trim().length < 2) {
+                return res.status(400).json({ 
+                    error: 'Stripe Authorization Failed: Please enter the cardholder name.' 
                 });
             }
         } else if (paymentMethod === 'upi_id') {
