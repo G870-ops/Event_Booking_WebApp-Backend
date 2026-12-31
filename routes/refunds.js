@@ -36,13 +36,21 @@ router.get('/', protect, admin, async (req, res) => {
             .populate('userId', 'name email')
             .populate('eventId', 'title date')
             .sort({ createdAt: -1 });
+        const approvedAmount = items.filter(i => i.status === 'approved').reduce((s, i) => s + i.amount, 0);
+        const feesRetained = items.filter(i => i.status === 'approved').reduce((s, i) => s + (i.fee || 0), 0);
         const totals = {
             count: items.length,
             pending: items.filter(i => i.status === 'pending').length,
-            approvedAmount: items.filter(i => i.status === 'approved').reduce((s, i) => s + i.amount, 0),
-            feesRetained: items.filter(i => i.status === 'approved').reduce((s, i) => s + (i.fee || 0), 0)
+            amount: approvedAmount,
+            fees: feesRetained,
+            approvedAmount,
+            feesRetained
         };
-        res.json({ items, totals });
+        const formatted = items.map(i => ({
+            ...i.toObject(),
+            feeAmount: i.fee || 0
+        }));
+        res.json({ refunds: formatted, items: formatted, totals });
     } catch (error) {
         res.status(500).json({ error: 'Failed to load refunds' });
     }
@@ -94,8 +102,11 @@ router.post('/:bookingId', protect, async (req, res) => {
 
 router.put('/:id', protect, admin, async (req, res) => {
     try {
-        const { decision } = req.body;
-        if (!['approved', 'rejected'].includes(decision)) {
+        const raw = String(req.body.decision || '').toLowerCase();
+        const decision = raw === 'approve' || raw === 'approved'
+            ? 'approved'
+            : (raw === 'reject' || raw === 'rejected' ? 'rejected' : '');
+        if (!decision) {
             return res.status(400).json({ error: 'Invalid decision' });
         }
         const refund = await Refund.findById(req.params.id);
