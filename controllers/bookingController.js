@@ -33,7 +33,7 @@ exports.sendBookingOTP = async (req, res) => {
 
 exports.bookInvite = async (req, res) => {
     try {
-        const { inviteId, amount, otp } = req.body;
+        const { inviteId, otp, quantity = 1, tierId = '', currency = 'INR' } = req.body;
         if (typeof inviteId !== 'string' || typeof otp !== 'string' || !otp.trim()) {
             return res.status(400).json({ error: 'Valid inviteId and OTP are required' });
         }
@@ -49,18 +49,23 @@ exports.bookInvite = async (req, res) => {
             return res.status(404).json({ error: 'Invite not found' });
         }
 
-        if (invite.availableSeats <= 0) {
-            return res.status(400).json({ error: 'No available seats' });
+        const qty = Math.max(1, Math.min(10, Number(quantity) || 1));
+        if (invite.availableSeats < qty) {
+            return res.status(400).json({ error: 'Not enough available seats' });
         }
 
         const existingBooking = await Booking.findOne({
             userId: req.user._id,
-            $or: [{ eventId: inviteId }, { inviteId: inviteId }]
+            $or: [{ eventId: inviteId }, { inviteId: inviteId }],
+            status: { $nin: ['cancelled', 'refunded'] }
         });
 
         if (existingBooking) {
             return res.status(400).json({ error: 'You have already booked this invite' });
         }
+
+        const { computePricing } = require('../routes/ticketing');
+        const { quote } = computePricing(invite, { tierId, quantity: qty, currency });
 
         const newBooking = await Booking.create({
             userId: req.user._id,
@@ -68,12 +73,20 @@ exports.bookInvite = async (req, res) => {
             inviteId: inviteId, // Ensures compatibility whether schema uses eventId or inviteId
             status: 'pending',
             paymentStatus: 'not_paid',
-            amount: invite.ticketPrice || amount || 0,
+            amount: quote.total,
+            quantity: qty,
+            tierId: tierId || '',
+            tierName: quote.tierName || 'General',
+            currency: quote.currency || 'INR',
             checkedIn: false
         });
 
         await OTP.deleteMany({ email: identifier, action: 'invite_booking' });
-        res.json({ message: 'Booking created, please check your verification status/payment instructions', bookingId: newBooking._id });
+        res.json({
+            message: 'Booking created, please check your verification status/payment instructions',
+            bookingId: newBooking._id,
+            quote: { amount: quote.total, currency: quote.currency, symbol: quote.symbol }
+        });
     } catch (error) {
         res.status(500).json({ error: 'Error booking invite', details: error.message });
     }

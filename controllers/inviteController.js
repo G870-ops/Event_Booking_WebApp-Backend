@@ -1,21 +1,29 @@
 
 const Invite = require('../models/Invite');
+const { computePricing } = require('../routes/ticketing');
 
 exports.getAllInvites = async (req, res) => {
     try {
-
-           const filters = {};
-           if (req.query.category) {
-               filters.category = req.query.category;
-           }
-           if (req.query.ticketPrice) {
-               filters.ticketPrice = req.query.ticketPrice;
-           }
-          
-           
+        const filters = {};
+        if (req.query.category) {
+            filters.category = req.query.category;
+        }
+        if (req.query.ticketPrice) {
+            filters.ticketPrice = req.query.ticketPrice;
+        }
 
         const invites = await Invite.find(filters);
-        res.json(invites);
+        const enriched = invites.map(inv => {
+            const obj = inv.toObject();
+            const { quote } = computePricing(inv, { quantity: 1 });
+            obj.currentPrice = quote.unitPrice;
+            obj.symbol = quote.symbol;
+            obj.surge = quote.surge;
+            obj.multiplier = quote.multiplier;
+            obj.tiersCount = Array.isArray(inv.tiers) ? inv.tiers.length : 0;
+            return obj;
+        });
+        res.json(enriched);
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -46,7 +54,13 @@ exports.createInvite = async (req, res) => {
         image,
         backgroundType,
         backgroundImage,
-        backgroundVideo
+        backgroundVideo,
+        tiers,
+        pricing,
+        currency,
+        policies,
+        virtual,
+        venue
     } = req.body;
     try {
         const invite = await Invite.create({
@@ -62,6 +76,12 @@ exports.createInvite = async (req, res) => {
             backgroundType: backgroundType || (backgroundVideo ? 'video' : backgroundImage ? 'image' : 'default'),
             backgroundImage: backgroundImage || '',
             backgroundVideo: backgroundVideo || '',
+            ...(Array.isArray(tiers) ? { tiers } : {}),
+            ...(pricing ? { pricing } : {}),
+            ...(currency ? { currency } : {}),
+            ...(policies ? { policies } : {}),
+            ...(virtual ? { virtual } : {}),
+            ...(venue ? { venue } : {}),
             createdBy: req.user._id
         });
         res.status(201).json(invite);
@@ -83,22 +103,33 @@ exports.updateInvite = async (req, res) => {
         image,
         backgroundType,
         backgroundImage,
-        backgroundVideo
+        backgroundVideo,
+        tiers,
+        pricing,
+        currency,
+        policies,
+        virtual,
+        venue
     } = req.body;
     try {
-        const updateData = {
-            title,
-            description,
-            date,
-            location,
-            category,
-            totalSeats,
-            ticketPrice,
-            imageUrl: image || imageUrl
-        };
+        const updateData = {};
+        if (title !== undefined) updateData.title = title;
+        if (description !== undefined) updateData.description = description;
+        if (date !== undefined) updateData.date = date;
+        if (location !== undefined) updateData.location = location;
+        if (category !== undefined) updateData.category = category;
+        if (totalSeats !== undefined) updateData.totalSeats = totalSeats;
+        if (ticketPrice !== undefined) updateData.ticketPrice = ticketPrice;
+        if (image !== undefined || imageUrl !== undefined) updateData.imageUrl = image || imageUrl;
         if (backgroundType !== undefined) updateData.backgroundType = backgroundType;
         if (backgroundImage !== undefined) updateData.backgroundImage = backgroundImage;
         if (backgroundVideo !== undefined) updateData.backgroundVideo = backgroundVideo;
+        if (tiers !== undefined) updateData.tiers = tiers;
+        if (pricing !== undefined) updateData.pricing = pricing;
+        if (currency !== undefined) updateData.currency = currency;
+        if (policies !== undefined) updateData.policies = policies;
+        if (virtual !== undefined) updateData.virtual = virtual;
+        if (venue !== undefined) updateData.venue = venue;
 
         const invite = await Invite.findByIdAndUpdate(req.params.id, updateData, { new: true });
         if (!invite) {

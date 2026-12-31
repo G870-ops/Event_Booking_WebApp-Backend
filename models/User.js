@@ -30,7 +30,10 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
-    
+    bio: { type: String, default: '' },
+    company: { type: String, default: '' },
+    roleTitle: { type: String, default: '' },
+    interests: { type: [String], default: [] }
 });
 
 module.exports = mongoose.model('User', userSchema);

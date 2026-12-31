@@ -115,6 +115,13 @@ app.use('/api/auth', authRoutes);
 app.use('/api/invites', inviteRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/admin', require('./routes/admin'));
+app.use('/api/ticketing', require('./routes/ticketing'));
+app.use('/api/waitlist', require('./routes/waitlist'));
+app.use('/api/refunds', require('./routes/refunds'));
+app.use('/api/checkin', require('./routes/checkin'));
+app.use('/api/analytics', require('./routes/analytics'));
+app.use('/api/automation', require('./routes/automation'));
+app.use('/api/events', require('./routes/events'));
 
 app.get('/', (req, res) => {
     res.json({ message: "Event Booking API is running successfully" });
