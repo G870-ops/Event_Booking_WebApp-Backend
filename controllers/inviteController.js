@@ -2,6 +2,28 @@
 const Invite = require('../models/Invite');
 const { computePricing } = require('../routes/ticketing');
 
+const BROKEN_IMAGE_MAP = {
+    'photo-1547891654-e66ed7edd96c': 'https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?auto=format&fit=crop&q=80&w=800',
+    'photo-1561059488-916d69792237': 'https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&q=80&w=800'
+};
+
+const fixInviteImage = (obj) => {
+    if (!obj) return obj;
+    const url = obj.imageUrl || '';
+    for (const [broken, replacement] of Object.entries(BROKEN_IMAGE_MAP)) {
+        if (url.includes(broken)) {
+            obj.imageUrl = replacement;
+            return obj;
+        }
+    }
+    if (/digital canvas|crypto-art/i.test(obj.title || '') && !url) {
+        obj.imageUrl = BROKEN_IMAGE_MAP['photo-1547891654-e66ed7edd96c'];
+    } else if (/street art|mural/i.test(obj.title || '') && !url) {
+        obj.imageUrl = BROKEN_IMAGE_MAP['photo-1561059488-916d69792237'];
+    }
+    return obj;
+};
+
 exports.getAllInvites = async (req, res) => {
     try {
         const filters = {};
@@ -12,9 +34,9 @@ exports.getAllInvites = async (req, res) => {
             filters.ticketPrice = req.query.ticketPrice;
         }
 
-        const invites = await Invite.find(filters);
+        const invites = await Invite.find(filters).lean();
         const enriched = invites.map(inv => {
-            const obj = inv.toObject();
+            const obj = fixInviteImage({ ...inv });
             const { quote } = computePricing(inv, { quantity: 1 });
             obj.currentPrice = quote.unitPrice;
             obj.symbol = quote.symbol;
@@ -31,11 +53,11 @@ exports.getAllInvites = async (req, res) => {
 
 exports.getInviteById = async (req, res) => {
     try {
-        const invite = await Invite.findById(req.params.id);
+        const invite = await Invite.findById(req.params.id).lean();
         if (!invite) {
             return res.status(404).json({ message: 'Invite not found' });
         }
-        res.json(invite);
+        res.json(fixInviteImage(invite));
     } catch (error) {
         res.status(500).json({ message: error.message });
     }

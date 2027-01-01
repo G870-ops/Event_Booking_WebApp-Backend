@@ -280,7 +280,7 @@ const sampleInvites = [
         category: 'Art',
         totalSeats: 250,
         ticketPrice: 50,
-        imageUrl: 'https://images.unsplash.com/photo-1547891654-e66ed7edd96c?auto=format&fit=crop&q=80&w=800'
+        imageUrl: 'https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?auto=format&fit=crop&q=80&w=800'
     },
     {
         title: 'Street Art & Mural Collective',
@@ -290,7 +290,7 @@ const sampleInvites = [
         category: 'Art',
         totalSeats: 500,
         ticketPrice: 0,
-        imageUrl: 'https://images.unsplash.com/photo-1561059488-916d69792237?auto=format&fit=crop&q=80&w=800'
+        imageUrl: 'https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&q=80&w=800'
     },
     {
         title: 'Monochrome Photography Exposition',
