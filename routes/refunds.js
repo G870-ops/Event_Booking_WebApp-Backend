@@ -30,6 +30,15 @@ const computeRefundQuote = (booking, invite) => {
     };
 };
 
+router.get('/my', protect, async (req, res) => {
+    try {
+        const items = await Refund.find({ userId: req.user._id }).sort({ createdAt: -1 });
+        res.json(items);
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to load your refunds' });
+    }
+});
+
 router.get('/', protect, admin, async (req, res) => {
     try {
         const items = await Refund.find()

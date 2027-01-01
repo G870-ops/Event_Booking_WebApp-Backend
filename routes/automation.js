@@ -46,6 +46,42 @@ router.get('/calendar/invite/:id/links', protect, async (req, res) => {
     }
 });
 
+router.get('/calendar/booking/:id/ics', protect, async (req, res) => {
+    try {
+        const booking = await Booking.findById(req.params.id).populate('inviteId').populate('eventId');
+        if (!booking) return res.status(404).json({ error: 'Booking not found' });
+        if (String(booking.userId) !== String(req.user._id) && req.user.role !== 'admin') {
+            return res.status(403).json({ error: 'Unauthorized' });
+        }
+        const invite = booking.inviteId || booking.eventId;
+        const start = new Date(invite?.date || Date.now());
+        const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+        const fmt = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+
+        const ics = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//INVITOR//Gate Pass//EN',
+            'BEGIN:VEVENT',
+            `UID:${booking._id}@invitor`,
+            `DTSTAMP:${fmt(new Date())}`,
+            `DTSTART:${fmt(start)}`,
+            `DTEND:${fmt(end)}`,
+            `SUMMARY:${(invite?.title || 'INVITOR Event').replace(/\r?\n/g, ' ')}`,
+            `LOCATION:${(invite?.location || '').replace(/\r?\n/g, ' ')}`,
+            `DESCRIPTION:Ticket ID ${booking._id}`,
+            'END:VEVENT',
+            'END:VCALENDAR'
+        ].join('\r\n');
+
+        res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="invitor-pass-${booking._id}.ics"`);
+        res.send(ics);
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to generate .ics file' });
+    }
+});
+
 router.get('/reminders/status', protect, admin, async (req, res) => {
     try {
         const upcoming = await Invite.countDocuments({ date: { $gte: new Date() } });

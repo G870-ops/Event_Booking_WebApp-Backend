@@ -33,7 +33,7 @@ exports.sendBookingOTP = async (req, res) => {
 
 exports.bookInvite = async (req, res) => {
     try {
-        const { inviteId, otp, quantity = 1, tierId = '', currency = 'INR' } = req.body;
+        const { inviteId, otp, quantity = 1, tierId = '', currency = 'INR', selectedSeats = [] } = req.body;
         if (typeof inviteId !== 'string' || typeof otp !== 'string' || !otp.trim()) {
             return res.status(400).json({ error: 'Valid inviteId and OTP are required' });
         }
@@ -49,7 +49,10 @@ exports.bookInvite = async (req, res) => {
             return res.status(404).json({ error: 'Invite not found' });
         }
 
-        const qty = Math.max(1, Math.min(10, Number(quantity) || 1));
+        const cleanSeats = Array.isArray(selectedSeats)
+            ? selectedSeats.map(s => String(s).trim()).filter(Boolean).slice(0, 10)
+            : [];
+        const qty = Math.max(1, Math.min(10, cleanSeats.length || Number(quantity) || 1));
         if (invite.availableSeats < qty) {
             return res.status(400).json({ error: 'Not enough available seats' });
         }
@@ -62,6 +65,20 @@ exports.bookInvite = async (req, res) => {
 
         if (existingBooking) {
             return res.status(400).json({ error: 'You have already booked this invite' });
+        }
+
+        if (cleanSeats.length > 0) {
+            const Engagement = require('../models/Engagement');
+            let eng = await Engagement.findOne({ eventId: inviteId });
+            if (!eng) eng = await Engagement.create({ eventId: inviteId });
+            const taken = cleanSeats.filter(s => eng.seats.some(es => es.seatId === s));
+            if (taken.length > 0) {
+                return res.status(400).json({ error: `Seat(s) already booked: ${taken.join(', ')}` });
+            }
+            for (const s of cleanSeats) {
+                eng.seats.push({ seatId: s, zone: 'Main', userId: req.user._id, userName: req.user.name });
+            }
+            await eng.save();
         }
 
         const { computePricing } = require('../routes/ticketing');
@@ -78,6 +95,7 @@ exports.bookInvite = async (req, res) => {
             tierId: tierId || '',
             tierName: quote.tierName || 'General',
             currency: quote.currency || 'INR',
+            seatId: cleanSeats.join(', '),
             checkedIn: false
         });
 
@@ -199,9 +217,22 @@ exports.cancelBooking = async (req, res) => {
             if (inviteRef) {
                 const invite = await Invite.findById(inviteRef._id || inviteRef);
                 if (invite) {
-                    invite.availableSeats += 1;
+                    invite.availableSeats += (bookingInstance.quantity || 1);
                     await invite.save();
                 }
+            }
+        }
+
+        // Release any reserved seats on Engagement
+        if (bookingInstance.seatId) {
+            const Engagement = require('../models/Engagement');
+            const inviteRef = bookingInstance.eventId || bookingInstance.inviteId;
+            const evId = inviteRef?._id || inviteRef;
+            if (evId) {
+                await Engagement.updateOne(
+                    { eventId: evId },
+                    { $pull: { seats: { userId: bookingInstance.userId } } }
+                );
             }
         }
 
@@ -373,10 +404,17 @@ exports.processBookingPayment = async (req, res) => {
         booking.paidAt = new Date();
         await booking.save();
 
-        // Send confirmation email
+        // Send confirmation email with full QR ticket details
         try {
             if (req.user && req.user.email) {
-                await sendbookingEmail(req.user.email, req.user.name, invite.title);
+                await sendbookingEmail(req.user.email, req.user.name, {
+                    title: invite.title,
+                    date: invite.date,
+                    location: invite.location,
+                    bookingId: booking._id,
+                    seats: booking.seatId || `${booking.quantity || 1} Pass(es)`,
+                    amount: booking.amount || 0
+                });
             }
         } catch (emailErr) {
             console.warn('Booking confirmation email sending error:', emailErr.message);

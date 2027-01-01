@@ -14,22 +14,51 @@ const transporter = nodemailer.createTransport({
     }
 });
 
-const sendbookingEmail = async (userEmail, userName, inviteTitle) => {
+const sendbookingEmail = async (userEmail, userName, eventInfo) => {
     try {
+        const info = typeof eventInfo === 'string'
+            ? { title: eventInfo }
+            : (eventInfo || {});
+        const inviteTitle = info.title || 'INVITOR Event';
+        const bookingId = info.bookingId ? String(info.bookingId) : '';
+        const dateStr = info.date ? new Date(info.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : 'TBA';
+        const locationStr = info.location || 'Venue Confirmed';
+        const seatsStr = info.seats || 'General Admission';
+        const amountStr = Number(info.amount || 0) === 0 ? 'FREE PASS' : `₹${info.amount}`;
+        const qrData = encodeURIComponent(bookingId ? `INVITOR_GATEPASS_${bookingId}` : `INVITOR_${inviteTitle}`);
+        const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${qrData}`;
+
         const mailOptions = {
             from: process.env.EMAIL_USER,
             to: userEmail,
-            // FIXED: Changed single quotes to backticks for template literal
-            subject: `Booking Confirmed: ${inviteTitle}`, 
-            // FIXED: Changed single quotes to backticks and properly enclosed HTML text
+            subject: `Your INVITOR Pass: ${inviteTitle}`,
             html: `
-                <h2>Hello ${userName},</h2>
-                <p>Your booking for the invite <strong>${inviteTitle}</strong> is successfully confirmed. We look forward to seeing you there!</p>
-                <p>Thank you for choosing Invitor!</p>
+                <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; background: #0b0f19; color: #f8fafc; border-radius: 16px; overflow: hidden; border: 1px solid #1e293b;">
+                    <div style="background: linear-gradient(135deg, #4f46e5, #7c3aed); padding: 24px; text-align: center;">
+                        <p style="margin: 0; font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: #e0e7ff;">INVITOR OFFICIAL GATE PASS</p>
+                        <h1 style="margin: 8px 0 0; font-size: 22px; color: #ffffff;">${inviteTitle}</h1>
+                    </div>
+                    <div style="padding: 24px;">
+                        <p style="margin: 0 0 16px; color: #cbd5e1; font-size: 14px;">Hello <strong>${userName}</strong>, your pass is confirmed and ready for gate scan.</p>
+                        <div style="background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 16px; font-size: 13px; line-height: 1.7;">
+                            <div><span style="color: #94a3b8;">Date:</span> <strong>${dateStr}</strong></div>
+                            <div><span style="color: #94a3b8;">Venue:</span> <strong>${locationStr}</strong></div>
+                            <div><span style="color: #94a3b8;">Seats / Tier:</span> <strong>${seatsStr}</strong></div>
+                            <div><span style="color: #94a3b8;">Amount Paid:</span> <strong style="color: #34d399;">${amountStr}</strong></div>
+                            ${bookingId ? `<div><span style="color: #94a3b8;">Ticket ID:</span> <code style="color: #818cf8;">${bookingId}</code></div>` : ''}
+                        </div>
+                        <div style="text-align: center; margin-top: 20px;">
+                            <div style="display: inline-block; background: #ffffff; padding: 10px; border-radius: 12px;">
+                                <img src="${qrUrl}" alt="Gate Pass QR Code" width="150" height="150" style="display: block;" />
+                            </div>
+                            <p style="margin: 10px 0 0; font-size: 11px; color: #94a3b8;">Present this QR code at the venue gate for instant check-in.</p>
+                        </div>
+                    </div>
+                </div>
             `
         };
         await transporter.sendMail(mailOptions);
-        console.log('Email sent successfully to', userEmail);
+        console.log('Email ticket sent successfully to', userEmail);
     } catch (error) {
         console.error('Error sending email : ', error);
     }
